@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facial Palsy Analysis</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+        }
+
+        /* Navbar styles */
+        .navbar {
+            background-color: #00205B;
+            padding: 1rem;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2rem;
+        }
+
+        .nav-links a {
+            color: white;
+            text-decoration: none;
+            font-size: 1.2rem;
+        }
+
+        .menu-btn {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 0.5rem;
+        }
+
+        /* Main content layout */
+        .content-container {
+            display: flex;
+            padding: 20px;
+            gap: 20px;
+        }
+
+        .video-container {
+            flex: 2;
+        }
+
+        .control-panel {
+            flex: 1;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            min-width: 350px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Video viewer styles */
+        .video-viewer {
+            width: 100%;
+            background: #000;
+            margin-bottom: 10px;
+            position: relative;
+        }
+
+        #videoElement {
+            width: 100%;
+            height: auto;
+        }
+
+        #canvasOutput {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .video-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .video-controls .control-button {
+            flex: initial !important;  /* 기존 flex 스타일 덮어쓰기 */
+            width: 50px !important;    /* 너비 강제 적용 */
+            height: 50px !important;   /* 높이 강제 적용 */
+            min-height: 40px !important;
+            padding: 0 !important;
+            display: flex !important;
+            justify-content: center !important;
+            align-items: center !important;
+            font-size: 20px !important;
+            margin: 0 !important;
+        }
+
+        /* 정지 버튼 색상 변경 */
+        #stopButton {
+            background-color: #dc3545; /* 빨간색 */
+        }
+
+        #stopButton:hover {
+            background-color: #c82333; /* 호버 시 더 진한 빨간색 */
+        }
+
+        /* 재생 버튼 색상 지정 */
+        #playButton {
+            background-color: #007bff; /* 파란색 유지 */
+        }
+
+        #playButton:hover {
+            background-color: #0056b3;
+        }
+
+        /* 버튼 기본 스타일 */
+        .control-button {
+            flex: 1;
+            padding: 12px 0;
+            min-height: 45px;
+            font-size: 1.1rem;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            text-align: center;
+            width: 100%;
+        }
+
+        /* 비디오 컨트롤 버튼 예외 스타일 */
+        .video-controls .control-button {
+            flex: initial;
+            padding: 8px 16px;
+            min-height: initial;
+            width: auto;
+        }
+
+        .control-button:hover {
+            background-color: #0056b3;
+        }
+
+        .timeline {
+            flex: 1;
+            height: 4px;
+            background: #ccc;
+            position: relative;
+        }
+
+        /* 버튼 그룹 스타일 */
+        .button-group {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            width: 100%;
+            margin: 15px 0;
+            padding: 0 10px;
+        }
+
+        /* Control panel styles */
+        .panel-section {
+            margin-bottom: 20px;
+            padding: 10px;
+            border: 1px solid #eee;
+            border-radius: 4px;
+        }
+
+        .panel-section h3 {
+            margin-bottom: 10px;
+            text-align: left;
+        }
+
+        .panel-section:last-child {
+            flex: 1; /* 남은 공간을 채움 */
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 0; /* 마지막 섹션의 마진 제거 */
+        }
+
+        .landmark-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .landmark-controls input, .landmark-controls select {
+            padding: 4px;
+            width: 100px;
+        }
+
+        .spinner {
+            width: 60px;
+        }
+
+        .color-select {
+            padding: 4px;
+            width: 100px;
+        }
+
+        .expression-select {
+            padding: 4px;
+            width: 300px;
+        }
+
+        .log-area {
+            width: 100%;
+            flex: 1;
+            min-height: 200px;
+            margin-top: 10px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            resize: none;
+        }
+
+        /* Logo section */
+        .logo-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .logo-box {
+            background-color: white;
+            border: 2px solid #e1e8ff;
+            padding: 1px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+        }
+
+        .logo-image {
+            max-width:  300px;
+            height: auto;
+        }
+
+        .logo-image-intellego {
+            max-width: 300px;
+            height: auto;
+        }
+
+        /* Offcanvas styles */
+        .offcanvas {
+            position: fixed;
+            top: 0;
+            right: -300px;
+            width: 300px;
+            height: 100vh;
+            background-color: white;
+            box-shadow: -2px 0 5px rgba(0, 0, 0, 0.1);
+            transition: right 0.3s ease-in-out;
+            z-index: 1000;
+        }
+
+        .offcanvas.active {
+            right: 0;
+        }
+
+        .offcanvas-header {
+            padding: 1rem;
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+        }
+
+        .offcanvas-content {
+            padding: 1rem;
+        }
+
+        .offcanvas-content a {
+            display: block;
+            padding: 1rem;
+            color: #333;
+            text-decoration: none;
+            font-size: 1.2rem;
+        }
+
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            z-index: 999;
+        }
+
+        .overlay.active {
+            display: block;
+        }
+
+        .timeline {
+            flex: 1;
+            height: 8px;
+            background: #ddd;
+            position: relative;
+            cursor: pointer;
+            border-radius: 4px;
+            margin: 0 10px;
+        }
+
+        .timeline-bar {
+            height: 100%;
+            background: #007bff;
+            width: 0;
+            border-radius: 4px;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        #timeDisplay {
+            font-size: 14px;
+            min-width: 140px;
+            text-align: right;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            height: auto;
+            background-color: #ccc;
+            overflow: auto;
+        }
+    
+        .modal-content {
+            background-color: #fff;
+            margin: auto;
+            padding: 20px;
+            border: 1px solid #888;
+            text-align: center;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+        }
+    
+        .modal-content img {
+            width: 100%;
+            height: 300px; /* 동일한 이미지 높이 설정 */
+            object-fit: cover;
+            border: 1px solid #ccc;
+            padding: 5px;
+        }
+    
+        .image-description {
+            text-align: center;
+            font-size: 14px;
+            margin-top: 5px;
+        }
+    
+        h2 {
+            grid-column: span 3;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+    
+        .close {
+            position: absolute;
+            top: 10px;
+            right: 20px;
+            font-size: 24px;
+            cursor: pointer;
+        }
+
+        .loading-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-radius: 8px;
+            display: block; /* 기본값을 보이도록 설정 */
+            z-index: 10;
+            text-align: center;
+        }
+     
+        @media (max-width: 768px) {
+            .nav-links {
+                display: none;
+            }
+        
+            .logo-container {
+                display: grid;
+                grid-template-columns: 1fr;
+                position: static; /* 모바일에서는 고정 해제 */
+                padding: 2rem 1rem; /* 여백 추가 */
+                left: 0; /* 중앙으로 이동 제거 */
+                transform: none; /* 변환 효과 제거 */
+                background-color: transparent; /* 배경 색 제거 */
+            }
+        
+            .loading-text{
+                font-size: 13px;
+            }
+
+            .content-container {
+                flex-direction: column;
+            }
+        
+            .video-container {
+                width: 100%;
+            }
+        
+            .control-panel {
+                width: 100%;
+                margin-top: 20px;
+            }
+        
+            .video-viewer {
+                height: auto;
+                aspect-ratio: 16/9;
+            }
+        
+            #videoElement,
+            #canvasOutput {
+                width: 100%;
+                height: 100%;
+            }
+
+            .modal-content {
+                grid-template-columns: 1fr; /* 1열로 변경 */
+                height: 80vh; /* 높이 제한 설정 */
+                overflow-y: auto; /* 세로 스크롤 활성화 */
+            }
+    
+            .modal {
+                width: 90%; /* 모달 폭을 더 넓게 */
+            }
+    
+            h2 {
+                grid-column: span 1; /* 제목도 1열에 맞춤 */
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Navbar -->
+    <nav class="navbar">
+        <div class="nav-links">
+            <a href="title">Main</a>
+            <a href="analysis_static">Static</a>
+            <a href="analysis_dynamic">Dynamic</a>
+            <a href="deep_learning">Deep Learning</a>
+            <a href="chart">Chart</a>
+            <a href="about">About</a>
+        </div>
+        <button class="menu-btn">☰</button>
+    </nav>
+
+    <!-- Main content -->
+    <div class="content-container">
+        <!-- Video section -->
+        <div class="video-container">
+            <div class="video-viewer">
+                <div class="loading-text"><b>Video Viewer</b></div>
+                <video id="videoElement" width="100%" height="auto">
+                    Your browser does not support the video element.
+                </video>
+                <canvas id="canvasOutput"></canvas>
+            </div>
+            <div class="video-controls">
+                <button id="playButton" class="control-button">▶</button>
+                <button id="stopButton" class="control-button">■</button>
+                <div class="timeline">
+                    <div class="timeline-bar"></div>
+                </div>
+                <span id="timeDisplay">00:00:00 / 00:00:00</span>
+            </div>
+        </div>
+
+        <!-- Control panel -->
+        <div class="control-panel">
+            <div class="panel-section">
+                <h3>Video Upload</h3>
+                <div class="button-group">
+                    <input type="file" id="videoFile" style="display: none" accept="video/*">
+                    <button onclick="document.getElementById('videoFile').click()" class="control-button">Load</button>
+                    <button id="viewButton" class="control-button">View</button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>Landmark Setup</h3>
+                <div class="landmark-controls">
+                    <label>Size:</label>
+                    <input type="number" id="landmarkSize" class="spinner" value="1" min="1" max="10" step="1">
+                    <label>Color:</label>
+                    <select id="landmarkColor" class="color-select">
+                        <option value="blue" selected>Blue</option>
+                        <option value="red">Red</option>
+                        <option value="green">Green</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>Expression Setup</h3>
+                <div class="landmark-controls">
+                    <label>Expression</label>
+                    <select id="expressionSelect" class="expression-select">
+                        <option value="big-smile" selected>Big Smile</option>
+                        <option value="blinking-motion">Blinking Motion</option>
+                        <option value="eyebrow-motion">Eyebrow</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="button-group">
+                <button id="analysisButton" class="control-button">Analysis</button>
+                <!-- <button id="detailButton" class="control-button">Details</button> -->
+                <button id="detailButton" class="control-button">Details</button>
+                <div id="detailModal" class="modal">
+                    <div class="modal-content">
+                        <span class="close">&times;</span>
+                        <h2>Facial Analysis Details</h2>
+        
+                        <div>
+                            <img id="keyValueGraph" alt="Key Value Graph">
+                            <div class="image-description">Key Value Graph</div>
+                        </div>
+                        
+                        <div>
+                            <img id="keyRestGraph" alt="Key Rest Graph">
+                            <div class="image-description">Key Rest Graph</div>
+                        </div>
+                        
+                        <div>
+                            <img id="keyExpGraph" alt="Key Expression Graph">
+                            <div class="image-description">Key Expression Graph</div>
+                        </div>
+                        
+                        <div>
+                            <img id="beforeRegiGraph" alt="Before Registration Graph">
+                            <div class="image-description">Before Registration Graph</div>
+                        </div>
+                        
+                        <div>
+                            <img id="afterRegiGraph" alt="After Registration Graph">
+                            <div class="image-description">After Registration Graph</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>Log</h3>
+                <textarea id="logArea" class="log-area" readonly></textarea>
+            </div>
+        </div>
+    </div>
+
+    <!-- Offcanvas menu -->
+    <div class="overlay"></div>
+    <div class="offcanvas">
+        <div class="offcanvas-header">
+            <button class="close-btn">×</button>
+        </div>
+        <div class="offcanvas-content">
+            <a href="title">Main</a>
+            <a href="analysis_static">Static</a>
+            <a href="analysis_dynamic">Dynamic</a>
+            <a href="deep_learning">Deep Learning</a>
+            <a href="chart">Chart</a>
+            <a href="about">About</a>
+        </div>
+    </div>
+
+    <!-- Logo section -->
+    <div class="logo-container">
+        <div class="logo-box">
+            <a href="http://www.amc.seoul.kr">
+                <img src="{{ url_for('static', filename='asan.jpg') }}" alt="logo" class="logo-image">    
+            </a>
+        </div>
+        <div class="logo-box">
+            <a href="http://sc-lab.kr">
+                <img src="{{ url_for('static', filename='kw2.jpg') }}" alt="logo" class="logo-image">
+            </a>
+        </div>
+        <div class="logo-box">
+            <a href="http://intellegoai.com">
+                <img src="{{ url_for('static', filename='intellego.jpg') }}" alt="logo" class="logo-image-intellego">
+            </a>
+        </div>
+    </div>
+
+    <script>
+        let faceMesh;
+        let video = document.getElementById('videoElement');
+        let canvas = document.getElementById('canvasOutput');
+        let ctx = canvas.getContext('2d');
+        let landmarkSize = 2;
+        let landmarkColor = 'blue';
+        let isProcessing = false;
+        let timelineBar = document.querySelector('.timeline-bar');
+        let isDetailAvailable = false;
+    
+        // 시간 포맷 함수
+        function formatTime(timeInSeconds) {
+            const hours = Math.floor(timeInSeconds / 3600);
+            const minutes = Math.floor((timeInSeconds % 3600) / 60);
+            const seconds = Math.floor(timeInSeconds % 60);
+            return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+    
+        // 시간 표시 업데이트
+        function updateTimeDisplay() {
+            const currentTime = formatTime(video.currentTime);
+            const duration = formatTime(video.duration || 0);
+            document.getElementById('timeDisplay').textContent = `${currentTime} / ${duration}`;
+            
+            // 타임라인 진행률 업데이트
+            const progress = (video.currentTime / video.duration) * 100;
+            timelineBar.style.width = `${progress}%`;
+        }
+
+        video.addEventListener('loadeddata', function() {
+            document.querySelector('.loading-text').style.display = 'none';
+        });
+    
+        // Initialize MediaPipe Face Mesh
+        async function initFaceMesh() {
+            faceMesh = new FaceMesh({locateFile: (file) => {
+                return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+            }});
+    
+            faceMesh.setOptions({
+                maxNumFaces: 4,
+                refineLandmarks: true,
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.5
+            });
+    
+            faceMesh.onResults(onResults);
+        }
+    
+        // Handle video file upload
+        document.getElementById('videoFile').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const url = URL.createObjectURL(file);
+                video.src = url;
+                video.load(); // 비디오 로드
+
+                isProcessing = false;
+                isDetailAvailable = false;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                logMessage('Video loaded: ' + file.name);
+            }
+        });
+    
+        // 비디오 이벤트 리스너
+        video.addEventListener('loadedmetadata', function() {
+            updateTimeDisplay();
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+        });
+    
+        video.addEventListener('timeupdate', updateTimeDisplay);
+    
+        // 타임라인 클릭 이벤트
+        const timeline = document.querySelector('.timeline');
+        timeline.addEventListener('click', function(e) {
+            const rect = timeline.getBoundingClientRect();
+            const pos = (e.clientX - rect.left) / rect.width;
+            video.currentTime = pos * video.duration;
+        });
+    
+        // Handle landmark size change
+        document.getElementById('landmarkSize').addEventListener('change', function(e) {
+            landmarkSize = parseInt(e.target.value);
+            logMessage('Landmark size changed to: ' + landmarkSize);
+        });
+    
+        // Handle landmark color change
+        document.getElementById('landmarkColor').addEventListener('change', function(e) {
+            landmarkColor = e.target.value;
+            logMessage('Landmark color changed to: ' + landmarkColor);
+        });
+    
+        // View button click handler
+        document.getElementById('viewButton').addEventListener('click', async function() {
+            if (!isProcessing) {
+                isProcessing = true;
+                await initFaceMesh(); // Initialize FaceMesh if not done already
+                processVideo();       // Start processing video frames to display keypoints
+                logMessage('Face detection started');
+            } else {
+                isProcessing = false;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);  // Clear canvas to hide keypoints
+                logMessage('Face detection stopped');
+            }
+        });
+    
+        // Process video frames
+        async function processVideo() {
+            if (isProcessing) {
+                await faceMesh.send({image: video});  // Send current video frame for keypoint processing
+                requestAnimationFrame(processVideo);  // Continue processing if still active
+            }
+        }
+    
+        // Handle MediaPipe results
+        function onResults(results) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if (results.multiFaceLandmarks) {
+                for (const landmarks of results.multiFaceLandmarks) {
+                    drawLandmarks(landmarks);
+                }
+            }
+        }
+    
+        // Draw landmarks on canvas
+        function drawLandmarks(landmarks) {
+            for (const landmark of landmarks) {
+                ctx.beginPath();
+                ctx.arc(
+                    landmark.x * canvas.width,
+                    landmark.y * canvas.height,
+                    landmarkSize,
+                    0,
+                    2 * Math.PI
+                );
+                ctx.fillStyle = landmarkColor;
+                ctx.fill();
+            }
+        }
+    
+        // Log messages
+        function logMessage(message) {
+            const logArea = document.getElementById('logArea');
+            const timestamp = new Date().toLocaleTimeString();
+            logArea.value += `[${timestamp}] ${message}\n`;
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+    
+        // Video playback controls
+        document.getElementById('playButton').addEventListener('click', () => {
+            if (video.paused) {
+                video.play();
+                logMessage('Video playback started');
+            } else {
+                video.pause();
+                logMessage('Video playback paused');
+            }
+        });
+    
+        document.getElementById('stopButton').addEventListener('click', () => {
+            video.pause();
+            video.currentTime = 0;
+            logMessage('Video playback stopped');
+        });
+    
+        // Offcanvas menu functionality
+        const menuBtn = document.querySelector('.menu-btn');
+        const closeBtn = document.querySelector('.close-btn');
+        const offcanvas = document.querySelector('.offcanvas');
+        const overlay = document.querySelector('.overlay');
+    
+        menuBtn.addEventListener('click', () => {
+            offcanvas.classList.add('active');
+            overlay.classList.add('active');
+        });
+    
+        function closeOffcanvas() {
+            offcanvas.classList.remove('active');
+            overlay.classList.remove('active');
+        }
+    
+        closeBtn.addEventListener('click', closeOffcanvas);
+        overlay.addEventListener('click', closeOffcanvas);
+    
+        // Initialize
+        initFaceMesh();
+
+
+        // Analysis 버튼 이벤트 리스너
+        document.getElementById('analysisButton').addEventListener('click', function () {
+            const videoFile = document.getElementById('videoFile').files[0];
+            const selectedExpression = document.getElementById('expressionSelect').value;
+            
+            if (!videoFile) {
+                logMessage('Please select a video file to upload.');
+                return;
+            }
+            
+            logMessage('Wait...');
+            
+            const formData = new FormData();
+            formData.append('video', videoFile);
+            formData.append('expression', selectedExpression);
+            
+            fetch('/analysis/dynamic_analysis', {
+                method: 'POST',
+                body: formData,
+            })
+            .then(response => response.json())
+            .then(data => {
+                // Ensure keysToLog is always an array
+                let keysToLog = [];
+        
+                if (selectedExpression === 'big-smile') {
+                    keysToLog = ['mouth MSS', 'area0_green MSS', 'area1_blue MSS', 'area2_yellow MSS', 'area3_red MSS'];
+                } else if (selectedExpression === 'blinking-motion') {
+                    keysToLog = ['eye MSS', 'area0_green MSS', 'area1_blue MSS', 'area2_yellow MSS', 'area3_red MSS'];
+                } else if (selectedExpression === 'eyebrow-motion') {
+                    keysToLog = ['eyebrow MSS', 'area0_green MSS', 'area1_blue MSS', 'area2_yellow MSS', 'area3_red MSS'];
+                }
+        
+                // Call logAnalysisResult with a valid array
+                logAnalysisResult(data, keysToLog);
+        
+                // Set images in the modal
+                if (data['key value graph']) {
+                    document.getElementById('keyValueGraph').src = `data:image/png;base64,${data['key value graph']}`;
+                }
+                if (data['key rest']) {
+                    document.getElementById('keyRestGraph').src = `data:image/png;base64,${data['key rest']}`;
+                }
+                if (data['key exp']) {
+                    document.getElementById('keyExpGraph').src = `data:image/png;base64,${data['key exp']}`;
+                }
+                if (data['before regi']) {
+                    document.getElementById('beforeRegiGraph').src = `data:image/png;base64,${data['before regi']}`;
+                }
+                if (data['after regi']) {
+                    document.getElementById('afterRegiGraph').src = `data:image/png;base64,${data['after regi']}`;
+                }
+
+                isDetailAvailable = true;
+            })
+            .catch(error => {
+                logMessage('Error during analysis: Please load Video again!!' + error);
+            });
+        });
+
+        // 모달 창 닫기 이벤트
+        // Detail 버튼 클릭 이벤트
+        document.getElementById('detailButton').addEventListener('click', function () {
+            if (isDetailAvailable) {
+                document.getElementById('detailModal').style.display = 'block';
+            } else {
+                logMessage('Please perform analysis first.');
+            }
+        });
+
+        // 모달 닫기 이벤트
+        var modal = document.getElementById("detailModal");
+        var span = document.querySelector(".close");
+
+        span.onclick = function () {
+            modal.style.display = "none";
+        }
+
+        window.onclick = function (event) {
+            if (event.target == modal) {
+                modal.style.display = "none";
+            }
+        }
+
+        /* var modal = document.getElementById("detailModal");
+        var btn = document.getElementById("detailButton");
+        var span = document.querySelector(".close");
+
+        btn.onclick = function() {
+            modal.style.display = "block";
+          }
+
+        if (span) {  // span이 존재하는지 확인
+            span.onclick = function() {
+                modal.style.display = "none";
+            };
+        } 
+
+        window.onclick = function (event) {
+            if (event.target == modal) {
+                modal.style.display = "none";
+            }
+        }
+
+        document.getElementById('analysisButton').addEventListener('click', function () {
+            const videoFile = document.getElementById('videoFile').files[0];
+            const selectedExpression = document.getElementById('expressionSelect').value; // 변수를 이 위치에 선언합니다
+        
+            if (!videoFile) {
+                logMessage('Please select a video file to upload.');
+                return;
+            }
+        
+            logMessage('Wait...');
+        
+            const formData = new FormData();
+            formData.append('video', videoFile);
+            formData.append('expression', selectedExpression); // expression 값을 추가합니다
+        
+            fetch('/analysis/dynamic_analysis', {
+                method: 'POST',
+                body: formData,
+            })
+            .then(response => response.json())
+            .then(data => {
+                let keysToLog = [];
+                
+                if (selectedExpression === 'big-smile') {
+                    keysToLog = ['mouth MSS', 'area0_green MSS', 'area1_blue MSS', 'area2_yellow MSS', 'area3_red MSS'];
+                } else if (selectedExpression === 'blinking-motion') {
+                    keysToLog = ['eye MSS', 'area0_green MSS', 'area1_blue MSS', 'area2_yellow MSS', 'area3_red MSS'];
+                } else if (selectedExpression === 'eyebrow-motion') {
+                    keysToLog = ['eyebrow MSS', 'area0_green MSS', 'area1_blue MSS', 'area2_yellow MSS', 'area3_red MSS'];
+                }
+                
+                logAnalysisResult(data, keysToLog); // keysToLog에 따라 결과 출력
+            })
+            .catch(error => {
+                logMessage('Error during analysis: ' + error);
+            });
+        }); */
+        
+        // 수정된 logAnalysisResult 함수
+        function logAnalysisResult(data, keysToLog) {
+            const logArea = document.getElementById('logArea');
+            const timestamp = new Date().toLocaleTimeString();
+        
+            // 키에 따라 결과를 정렬된 순서로 출력
+            const displayNames = {
+                'eye MSS': 'EYE M.S.S',
+                'eyebrow MSS': 'EYEBROW M.S.S',
+                'mouth MSS': 'MOUTH M.S.S',
+                'area0_green MSS': 'AREA 0 GREEN M.S.S',
+                'area1_blue MSS': 'AREA 1 BLUE M.S.S',
+                'area2_yellow MSS': 'AREA 2 YELLOW M.S.S',
+                'area3_red MSS': 'AREA 3 RED M.S.S'
+            };
+        
+            let resultLog = `[${timestamp}] Analysis Result:\n`;
+            keysToLog.forEach(key => {
+                if (data[key] !== undefined) {
+                    resultLog += `${displayNames[key]} : ${data[key].toFixed(2)}\n`;
+                }
+            });
+        
+            logArea.value += resultLog;
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+        
+    </script>
+</body>
+
+</html>

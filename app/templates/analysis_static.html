@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facial Palsy Analysis</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: white;
+        }
+
+        .navbar {
+            background-color: #00205B;
+            padding: 1rem;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2rem;
+        }
+
+        .nav-links a {
+            color: white;
+            text-decoration: none;
+            font-size: 1.2rem;
+        }
+
+        .menu-btn {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 0.5rem;
+        }
+
+        .content-container {
+            display: flex;
+            padding: 20px;
+            gap: 20px;
+            background: white;
+        }
+
+        .image-viewer {
+            flex: 2;
+            background: #000;
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16/9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        .viewer-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #viewerText {
+            position: absolute;
+            color: white;
+            font-size: 1.5rem;
+            z-index: 1;
+            transition: opacity 0.3s ease; /* 부드러운 전환 효과 추가 */
+            opacity: 1; /* 기본적으로 보이게 */
+        }
+
+        #imagePreview {
+            display: none;
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .control-panel {
+            flex: 1;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            min-width: 350px;
+        }
+
+        .panel-section {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background: white;
+        }
+
+        .panel-section h3 {
+            margin-bottom: 10px;
+        }
+
+        .landmark-controls, .button-group {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .landmark-controls input, .landmark-controls select {
+            padding: 4px;
+            width: 100px;
+        }
+
+        .button-group {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .control-button {
+            flex: 1;
+            padding: 12px 0;
+            min-height: 45px;
+            font-size: 1.1rem;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            text-align: center;
+            width: 100%;
+        }
+
+        .control-button:hover {
+            background-color: #0056b3;
+        }
+
+        .control-button.analysis {
+            height: 45px; /* Load 및 View 버튼과 같은 높이 설정 */
+            flex-grow: 1; /* 공간을 채우도록 설정 */
+        }
+
+        .log-area {
+            width: 100%;
+            min-height: 200px;
+            margin-top: 10px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            resize: none;
+            flex-grow: 2;
+        }
+
+        .logo-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .logo-box {
+            background-color: white;
+            border: 2px solid #e1e8ff;
+            padding: 1px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+        }
+
+        .logo-image {
+            max-width:  300px;
+            height: auto;
+        }
+
+        .logo-image-intellego {
+            max-width: 300px;
+            height: auto;
+        }
+
+        .image-loaded #viewerText {
+            opacity: 0; /* 이미지가 로드되면 투명하게 */
+            pointer-events: none; /* 클릭 이벤트 비활성화 */
+        }
+
+        .image-loaded #imagePreview {
+            display: block;
+        }
+
+        /* Offcanvas styles */
+        .offcanvas {
+            position: fixed;
+            top: 0;
+            right: -300px;
+            width: 300px;
+            height: 100vh;
+            background-color: white;
+            box-shadow: -2px 0 5px rgba(0, 0, 0, 0.1);
+            transition: right 0.3s ease-in-out;
+            z-index: 1000;
+        }
+
+        .offcanvas.active {
+            right: 0;
+        }
+
+        .offcanvas-header {
+            padding: 1rem;
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+        }
+
+        .offcanvas-content {
+            padding: 1rem;
+        }
+
+        .offcanvas-content a {
+            display: block;
+            padding: 1rem;
+            color: #333;
+            text-decoration: none;
+            font-size: 1.2rem;
+        }
+
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            z-index: 999;
+        }
+
+        .overlay.active {
+            display: block;
+        }
+
+        @media (max-width: 768px) {
+            .nav-links {
+                display: none;
+            }
+        
+            .content-container {
+                flex-direction: column;
+                padding: 10px;
+                gap: 10px;
+            }
+        
+            .image-viewer {
+                aspect-ratio: 4/3; /* 모바일에서는 더 작은 비율 */
+                width: 100%;
+                margin-bottom: 10px;
+            }
+            
+            .control-panel {
+                width: 100%;
+                min-width: unset;
+                margin-top: 10px;
+            }
+            
+            .panel-section {
+                margin-bottom: 10px;
+            }
+            
+            .button-group {
+                flex-direction: row;
+                gap: 5px;
+            }
+            
+            .landmark-controls {
+                flex-wrap: wrap;
+                gap: 5px;
+            }
+            
+            .landmark-controls label {
+                min-width: 60px;
+            }
+            
+            .logo-container {
+                display: grid;
+                grid-template-columns: 1fr;
+                position: static; /* 모바일에서는 고정 해제 */
+                padding: 2rem 1rem; /* 여백 추가 */
+                left: 0; /* 중앙으로 이동 제거 */
+                transform: none; /* 변환 효과 제거 */
+                background-color: transparent; /* 배경 색 제거 */
+            }
+            
+            .logo-box {
+                width: 100%;
+                padding: 15px;
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-links">
+            <a href="title">Main</a>
+            <a href="analysis_static">Static</a>
+            <a href="analysis_dynamic">Dynamic</a>
+            <a href="deep_learning">Deep Learning</a>
+            <a href="chart">Chart</a>
+            <a href="about">About</a>
+        </div>
+        <button class="menu-btn">☰</button>
+    </nav>
+
+    <div class="content-container">
+        <div class="image-viewer">
+            <div class="viewer-container">
+                <span id="viewerText">Image Viewer</span>
+                <img id="imagePreview" alt="Image Preview">
+                <canvas id="canvas"></canvas>
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <div class="panel-section">
+                <h3>Image Upload</h3>
+                <div class="button-group">
+                    <input type="file" id="imageFileInput" accept="image/*" style="display: none;">
+                    <button class="control-button load" onclick="document.getElementById('imageFileInput').click()">Load</button>
+                    <button id="viewButton" class="control-button">View</button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>Landmark</h3>
+                <div class="landmark-controls">
+                    <label>Size:</label>
+                    <input type="number" class="spinner" value="1" min="1" max="10">
+                    <label>Color:</label>
+                    <select class="color-select">
+                        <option value="blue" selected>Blue</option>
+                        <option value="red">Red</option>
+                        <option value="green">Green</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>Iris</h3>
+                <div class="landmark-controls">
+                    <label>Size:</label>
+                    <input type="number" class="spinner" value="3" min="1" max="10">
+                    <label>Color:</label>
+                    <select class="color-select">
+                        <option value="blue">Blue</option>
+                        <option value="red" selected>Red</option>
+                        <option value="green">Green</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>Middle Line</h3>
+                <div class="landmark-controls">
+                    <label>Size:</label>
+                    <input type="number" class="spinner" value="5" min="1" max="10">
+                    <label>Color:</label>
+                    <select class="color-select">
+                        <option value="blue">Blue</option>
+                        <option value="red">Red</option>
+                        <option value="green" selected>Green</option>
+                    </select>
+                </div>
+            </div>
+
+            <button class="control-button analysis">Analysis</button>
+
+            <div class="panel-section">
+                <h3>Log</h3>
+                <textarea class="log-area" readonly></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="logo-container">
+        <div class="logo-box">
+            <a href="http://www.amc.seoul.kr">
+                <img src="{{ url_for('static', filename='asan.jpg') }}" alt="logo" class="logo-image">    
+            </a>
+        </div>
+        <div class="logo-box">
+            <a href="http://sc-lab.kr">
+                <img src="{{ url_for('static', filename='kw2.jpg') }}" alt="logo" class="logo-image">
+            </a>
+        </div>
+        <div class="logo-box">
+            <a href="http://intellegoai.com">
+                <img src="{{ url_for('static', filename='intellego.jpg') }}" alt="logo" class="logo-image-intellego">
+            </a>
+        </div>
+    </div>
+
+    <div class="overlay"></div>
+    <div class="offcanvas">
+        <div class="offcanvas-header">
+            <button class="close-btn">×</button>
+        </div>
+        <div class="offcanvas-content">
+            <a href="title">Main</a>
+            <a href="analysis_static">Static</a>
+            <a href="analysis_dynamic">Dynamic</a>
+            <a href="deep_learning">Deep Learning</a>
+            <a href="chart">Chart</a>
+            <a href="about">About</a>
+        </div>
+    </div>
+
+    <script>
+        // MediaPipe Face Mesh 설정
+        let faceMesh;
+        let video = document.createElement('video');
+        let canvas = document.getElementById('canvas');
+        let ctx = canvas.getContext('2d');
+        let landmarkSize = 2;
+        let landmarkColor = 'blue';
+        let isProcessing = false;
+
+        // 홍채와 중심선 설정을 위한 전역 변수 추가
+        let irisSize = 3;      // 홍채 크기
+        let irisColor = 'red';  // 홍채 색상
+        let lineSize = 5;      // 중심선 크기
+        let lineColor = 'green';  // 중심선 색상
+
+        // Initialize MediaPipe Face Mesh
+        async function initFaceMesh() {
+            faceMesh = new FaceMesh({locateFile: (file) => {
+                return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+            }});
+
+            faceMesh.setOptions({
+                maxNumFaces: 4,
+                refineLandmarks: true,
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.5
+            });
+
+            faceMesh.onResults(onResults);
+        }
+
+        // Handle image file upload
+        document.getElementById('imageFileInput').addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            const imagePreview = document.getElementById('imagePreview');
+            const viewerContainer = document.querySelector('.viewer-container');
+            const viewerText = document.getElementById('viewerText');
+            const canvas = document.getElementById('canvas');
+
+            if (file) {
+                const reader = new FileReader();
+
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        // 이미지 원본 크기로 캔버스 설정
+                        canvas.width = img.width;
+                        canvas.height = img.height;
+                        
+                        // 이미지 미리보기 설정
+                        imagePreview.src = e.target.result;
+                        imagePreview.style.display = 'block';
+                        viewerContainer.classList.add('image-loaded');
+                        viewerText.style.display = 'none';
+                        
+                        // 캔버스에 이미지 그리기
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        ctx.drawImage(img, 0, 0);
+                        
+                        // 뷰어 컨테이너 크기 조정
+                        const containerAspectRatio = img.width / img.height;
+                        viewerContainer.style.aspectRatio = `${containerAspectRatio}`;
+                        
+                        isProcessing = false;
+
+                        logMessage('Image loaded: ' + file.name);
+                    };
+                    img.src = e.target.result;
+                };
+
+                reader.readAsDataURL(file);
+            } else {
+                viewerContainer.classList.remove('image-loaded');
+                imagePreview.style.display = 'none';
+                viewerText.style.display = 'block';
+                isProcessing = false;
+            }
+        });
+
+        // Handle landmark size change
+        document.querySelector('.panel-section:nth-of-type(2) .spinner').addEventListener('change', function(e) {
+            landmarkSize = parseInt(e.target.value);
+            if (isProcessing) {
+                processFaceMesh();
+            }
+            logMessage('Landmark size changed to: ' + landmarkSize);
+        });
+
+        // Handle landmark color change
+        document.querySelector('.panel-section:nth-of-type(2) .color-select').addEventListener('change', function(e) {
+            landmarkColor = e.target.value;
+            if (isProcessing) {
+                processFaceMesh();
+            }
+            logMessage('Landmark color changed to: ' + landmarkColor);
+        });
+
+        // 홍채 크기 변경 이벤트 리스너
+        document.querySelector('.panel-section:nth-of-type(3) .spinner').addEventListener('change', function(e) {
+            irisSize = parseInt(e.target.value);
+            if (isProcessing) {
+                processFaceMesh();
+            }
+            logMessage('Iris size changed to: ' + irisSize);
+        });
+
+        // 홍채 색상 변경 이벤트 리스너
+        document.querySelector('.panel-section:nth-of-type(3) .color-select').addEventListener('change', function(e) {
+            irisColor = e.target.value;
+            if (isProcessing) {
+                processFaceMesh();
+            }
+            logMessage('Iris color changed to: ' + irisColor);
+        });
+
+        // 중심선 크기 변경 이벤트 리스너
+        document.querySelector('.panel-section:nth-of-type(4) .spinner').addEventListener('change', function(e) {
+            lineSize = parseInt(e.target.value);
+            if (isProcessing) {
+                processFaceMesh();
+            }
+            logMessage('Middle line size changed to: ' + lineSize);
+        });
+
+        // 중심선 색상 변경 이벤트 리스너
+        document.querySelector('.panel-section:nth-of-type(4) .color-select').addEventListener('change', function(e) {
+            lineColor = e.target.value;
+            if (isProcessing) {
+                processFaceMesh();
+            }
+            logMessage('Middle line color changed to: ' + lineColor);
+        });
+
+        // View button click handler
+        document.getElementById('viewButton').addEventListener('click', async function() {
+            if (!isProcessing) {
+                isProcessing = true;
+                await initFaceMesh();
+                processFaceMesh();
+                logMessage('Face detection started');
+            } else {
+                isProcessing = false;
+                const img = document.getElementById('imagePreview');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                logMessage('Face detection stopped');
+            }
+        });
+
+        // Process face mesh
+        async function processFaceMesh() {
+            if (!isProcessing) return;
+            
+            const img = document.getElementById('imagePreview');
+            if (getComputedStyle(img).display !== 'none') {
+                await faceMesh.send({image: img});
+            }
+        }
+
+        // Handle MediaPipe results
+        function onResults(results) {
+            const img = document.getElementById('imagePreview');
+            
+            if (canvas.width !== img.naturalWidth || canvas.height !== img.naturalHeight) {
+                canvas.width = img.naturalWidth;
+                canvas.height = img.naturalHeight;
+            }
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0);
+            
+            if (results.multiFaceLandmarks) {
+                for (const landmarks of results.multiFaceLandmarks) {
+                    drawLandmarks(landmarks);  // 기존 랜드마크 그리기
+                    drawIris(landmarks);       // 홍채 그리기
+                    drawMiddleLine(landmarks); // 중심선 그리기
+                }
+            }
+        }
+
+        // Draw landmarks on canvas
+        function drawLandmarks(landmarks) {
+            for (const landmark of landmarks) {
+                ctx.beginPath();
+                ctx.arc(
+                    landmark.x * canvas.width,
+                    landmark.y * canvas.height,
+                    landmarkSize,
+                    0,
+                    2 * Math.PI
+                );
+                ctx.fillStyle = landmarkColor;
+                ctx.fill();
+            }
+        }
+
+        // 홍채 그리기 함수
+        // 홍채 그리기 함수 수정
+        function drawIris(landmarks) {
+            // 좌측 홍채 크기 계산
+            const dx_left = (landmarks[471].x - landmarks[469].x) * canvas.width;
+            const dy_left = (landmarks[471].y - landmarks[469].y) * canvas.height;
+            const left_radius = Math.sqrt(dx_left ** 2 + dy_left ** 2) / 2;
+
+            // 좌측 홍채 중심점
+            const left_x = Math.min(Math.round(landmarks[468].x * canvas.width), canvas.width - 1);
+            const left_y = Math.min(Math.round(landmarks[468].y * canvas.height), canvas.height - 1);
+
+            // 우측 홍채 크기 계산
+            const dx_right = (landmarks[476].x - landmarks[474].x) * canvas.width;
+            const dy_right = (landmarks[476].y - landmarks[474].y) * canvas.height;
+            const right_radius = Math.sqrt(dx_right ** 2 + dy_right ** 2) / 2;
+
+            // 우측 홍채 중심점
+            const right_x = Math.min(Math.round(landmarks[473].x * canvas.width), canvas.width - 1);
+            const right_y = Math.min(Math.round(landmarks[473].y * canvas.height), canvas.height - 1);
+
+            // 홍채 평균 반지름 계산
+            const iris_radius = Math.round((left_radius + right_radius) / 2);
+
+            // 왼쪽 홍채 그리기
+            ctx.beginPath();
+            ctx.arc(left_x, left_y, iris_radius, 0, 2 * Math.PI);
+            ctx.strokeStyle = irisColor;
+            ctx.lineWidth = irisSize;
+            ctx.stroke();
+
+            // 오른쪽 홍채 그리기
+            ctx.beginPath();
+            ctx.arc(right_x, right_y, iris_radius, 0, 2 * Math.PI);
+            ctx.strokeStyle = irisColor;
+            ctx.lineWidth = irisSize;
+            ctx.stroke();
+
+            // 중심선을 위한 좌표 저장 (drawMiddleLine 함수에서 사용할 수 있음)
+            const lineStart = { x: left_x, y: left_y };
+            const lineEnd = { x: right_x, y: right_y };
+
+            return { lineStart, lineEnd }; // 중심선 그리기에 사용할 수 있도록 반환
+        }
+
+        // 홍채 원 그리기 함수
+        function drawIrisCircle(irisPoints) {
+            // 홍채의 중심점은 마지막 포인트(중심점)를 사용
+            const center = irisPoints[4]; // 중심점
+            const right = irisPoints[0];  // 오른쪽 점
+            const left = irisPoints[1];   // 왼쪽 점
+            const top = irisPoints[2];    // 위쪽 점
+            const bottom = irisPoints[3]; // 아래쪽 점
+        
+            // 수평 반지름 계산
+            const radiusH = Math.max(
+                Math.abs(right.x - center.x),
+                Math.abs(left.x - center.x)
+            ) * canvas.width;
+        
+            // 수직 반지름 계산
+            const radiusV = Math.max(
+                Math.abs(top.y - center.y),
+                Math.abs(bottom.y - center.y)
+            ) * canvas.height;
+        
+            // 평균 반지름 사용
+            const radius = (radiusH + radiusV) / 2;
+        
+            // 홍채 테두리 그리기
+            ctx.beginPath();
+            ctx.ellipse(
+                center.x * canvas.width,
+                center.y * canvas.height,
+                radius,
+                radius,
+                0,
+                0,
+                2 * Math.PI
+            );
+            ctx.strokeStyle = irisColor;
+            ctx.lineWidth = irisSize; // 선의 두께로 사용
+            ctx.stroke();
+        }
+
+        // 중심선 그리기 함수
+        function drawMiddleLine(landmarks) {
+            // 10번과 152번 랜드마크 포인트 사용
+            const point10 = {
+                x: landmarks[10].x * canvas.width,
+                y: landmarks[10].y * canvas.height
+            };
+            
+            const point152 = {
+                x: landmarks[152].x * canvas.width,
+                y: landmarks[152].y * canvas.height
+            };
+        
+            // 선분의 길이를 확장하기 위한 계산
+            const directionX = point152.x - point10.x;
+            const directionY = point152.y - point10.y;
+            
+            // 벡터의 길이 계산
+            const length = Math.sqrt(directionX * directionX + directionY * directionY);
+            
+            // 정규화된 방향 벡터
+            const normalizedX = directionX / length;
+            const normalizedY = directionY / length;
+            
+            // 선의 길이를 이미지 높이의 120%로 설정
+            const extensionLength = canvas.height * 1.2;
+            const extensionFactor = extensionLength / length;
+            
+            // 확장된 시작점과 끝점 계산
+            const startPoint = {
+                x: point10.x - (normalizedX * extensionLength * 0.5),
+                y: point10.y - (normalizedY * extensionLength * 0.5)
+            };
+            
+            const endPoint = {
+                x: point152.x + (normalizedX * extensionLength * 0.5),
+                y: point152.y + (normalizedY * extensionLength * 0.5)
+            };
+        
+            // 선 그리기
+            ctx.beginPath();
+            ctx.moveTo(startPoint.x, startPoint.y);
+            ctx.lineTo(endPoint.x, endPoint.y);
+            ctx.strokeStyle = lineColor;
+            ctx.lineWidth = lineSize;
+            ctx.stroke();
+        }
+
+        function logMessage(message) {
+            const logArea = document.querySelector('.log-area');
+            const timestamp = new Date().toLocaleTimeString();
+            logArea.value += `[${timestamp}] ${message}\n`;
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+
+        function logAnalysisResult(data) {
+            const logArea = document.querySelector('.log-area');
+            const timestamp = new Date().toLocaleTimeString();
+            logArea.value += `[${timestamp}] Analysis Result:\n - D.S.S: ${data.DSS.toFixed(2)}\n - A.S.S: ${data.ASS.toFixed(2)}\n`;
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+
+        // Analysis button event handler
+        document.querySelector('.control-button.analysis').addEventListener('click', function () {
+            const imageFile = document.getElementById('imageFileInput').files[0];
+            if (!imageFile) {
+                logMessage('Please select an image file to upload.');
+                return;
+            }
+            
+            logMessage('Wait...');
+
+            const formData = new FormData();
+            formData.append('image', imageFile);
+            
+            console.log('Sending image to server:', imageFile);
+
+            fetch('/analysis/static_analysis', {
+                method: 'POST',
+                body: formData,
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    logMessage('Error during analysis: ' + data.error);
+                    console.error('Error details:', data.details);
+                } else {
+                    logAnalysisResult(data);
+                }
+            })
+            .catch(error => {
+                logMessage('Error during analysis: ' + error);
+                console.error('Fetch error:', error);
+            });
+        });
+
+        // Offcanvas menu functionality
+        const menuBtn = document.querySelector('.menu-btn');
+        const closeBtn = document.querySelector('.close-btn');
+        const offcanvas = document.querySelector('.offcanvas');
+        const overlay = document.querySelector('.overlay');
+
+        menuBtn.addEventListener('click', () => {
+            offcanvas.classList.add('active');
+            overlay.classList.add('active');
+        });
+
+        function closeOffcanvas() {
+            offcanvas.classList.remove('active');
+            overlay.classList.remove('active');
+        }
+
+        closeBtn.addEventListener('click', closeOffcanvas);
+        overlay.addEventListener('click', closeOffcanvas);
+
+        // Initialize Face Mesh
+        initFaceMesh();
+    </script>
+</body>
+</html>
